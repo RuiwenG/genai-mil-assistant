@@ -26,6 +26,7 @@ load_dotenv()
 import profile as profile_mod
 import documents as doc_mod
 import rag as rag_mod
+import auth as auth_mod
 
 app = FastAPI(title="GenAI.mil Assistant", version="0.1.0")
 
@@ -40,6 +41,45 @@ app.add_middleware(
 
 UPLOAD_DIR = Path(__file__).parent / "data" / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+
+# --- Auth Endpoints ---
+
+class AuthRequest(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/auth/signup")
+def signup(data: AuthRequest):
+    try:
+        user = auth_mod.signup(data.username, data.password)
+        return user
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/auth/login")
+def login(data: AuthRequest):
+    try:
+        user = auth_mod.login(data.username, data.password)
+        return user
+    except ValueError as e:
+        raise HTTPException(status_code=401, detail=str(e))
+
+
+class LinkProfileRequest(BaseModel):
+    username: str
+    profile_id: str
+
+
+@app.post("/auth/link-profile")
+def link_profile(data: LinkProfileRequest):
+    """Link a profile to a user account after profile creation."""
+    try:
+        return auth_mod.link_profile(data.username, data.profile_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 # --- Profile Endpoints ---

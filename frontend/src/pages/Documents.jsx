@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { uploadDocument, listDocuments, deleteDocument } from "../api";
-import { Upload, FileText, Trash2, ArrowRight, Loader } from "lucide-react";
+import { Upload, FileText, Trash2, ArrowRight, ArrowLeft, Loader } from "lucide-react";
 
 export default function Documents() {
   const navigate = useNavigate();
@@ -12,16 +12,25 @@ export default function Documents() {
   const [dragOver, setDragOver] = useState(false);
 
   useEffect(() => {
-    if (!profileId) {
+    if (!localStorage.getItem("username")) {
       navigate("/");
+      return;
+    }
+    if (!profileId) {
+      navigate("/setup");
       return;
     }
     loadDocs();
   }, [profileId]);
 
   const loadDocs = async () => {
-    const result = await listDocuments(profileId);
-    setDocs(Array.isArray(result) ? result : []);
+    try {
+      const result = await listDocuments(profileId);
+      setDocs(Array.isArray(result) ? result : []);
+    } catch (e) {
+      console.error("Failed to load documents:", e);
+      setDocs([]);
+    }
   };
 
   const handleUpload = async (files) => {
@@ -59,6 +68,9 @@ export default function Documents() {
   return (
     <div className="docs-container">
       <div className="docs-card">
+        <button className="back-btn" onClick={() => navigate(-1)} style={{ marginBottom: "1rem" }}>
+          <ArrowLeft size={16} /> Back
+        </button>
         <h1>Knowledge Base</h1>
         <p>Upload unit SOPs, regulations, or any documents the assistant should reference.</p>
 
@@ -94,7 +106,7 @@ export default function Documents() {
 
         {/* Document list */}
         <div className="doc-list">
-          <h2>Indexed Documents</h2>
+          <h2>Indexed Documents {docs.length > 0 && <span className="doc-count">{docs.length}</span>}</h2>
           {docs.length === 0 ? (
             <p className="empty-state">No documents yet. Upload files to build your knowledge base.</p>
           ) : (

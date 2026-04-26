@@ -1,5 +1,40 @@
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
+export async function signup(username, password) {
+  const res = await fetch(`${API_BASE}/auth/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.detail || "Signup failed");
+  }
+  return res.json();
+}
+
+export async function login(username, password) {
+  const res = await fetch(`${API_BASE}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.detail || "Login failed");
+  }
+  return res.json();
+}
+
+export async function linkProfile(username, profileId) {
+  const res = await fetch(`${API_BASE}/auth/link-profile`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, profile_id: profileId }),
+  });
+  return res.json();
+}
+
 export async function createProfile(data) {
   const res = await fetch(`${API_BASE}/profile`, {
     method: "POST",

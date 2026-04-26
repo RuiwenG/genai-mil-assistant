@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { createProfile } from "../api";
-import { Shield } from "lucide-react";
+import { createProfile, getProfile, updateProfile, linkProfile } from "../api";
+import { Shield, ArrowLeft } from "lucide-react";
 
 const BRANCHES = ["US Army", "US Air Force", "US Navy", "US Marine Corps", "US Space Force", "US Coast Guard"];
 
@@ -22,6 +22,16 @@ const COMMON_ROLES = [
 
 export default function ProfileSetup() {
   const navigate = useNavigate();
+  const username = localStorage.getItem("username");
+  const existingProfileId = localStorage.getItem("profileId");
+  const isEditing = !!existingProfileId;
+
+  useEffect(() => {
+    if (!username) {
+      navigate("/");
+    }
+  }, [username]);
+
   const [form, setForm] = useState({
     branch: "",
     rank: "",
@@ -33,7 +43,30 @@ export default function ProfileSetup() {
   });
   const [customRole, setCustomRole] = useState("");
   const [loading, setLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(isEditing);
   const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    if (!existingProfileId) return;
+    getProfile(existingProfileId).then((p) => {
+      if (p) {
+        const role = COMMON_ROLES.includes(p.role) ? p.role : "Other (type below)";
+        setForm({
+          branch: p.branch || "",
+          rank: p.rank || "",
+          role: role,
+          installation: p.installation || "",
+          unit: p.unit || "",
+          mos: p.mos || "",
+          additional_context: p.additional_context || "",
+        });
+        if (role === "Other (type below)") {
+          setCustomRole(p.role || "");
+        }
+      }
+      setInitialLoading(false);
+    });
+  }, [existingProfileId]);
 
   const set = (key, val) => setForm((f) => ({ ...f, [key]: val }));
 
@@ -44,22 +77,38 @@ export default function ProfileSetup() {
       role: form.role === "Other (type below)" ? customRole : form.role,
     };
     try {
-      const profile = await createProfile(data);
-      localStorage.setItem("profileId", profile.id);
-      navigate("/documents");
+      if (isEditing) {
+        await updateProfile(existingProfileId, data);
+        navigate("/chat");
+      } else {
+        const profile = await createProfile(data);
+        localStorage.setItem("profileId", profile.id);
+        // Link profile to user account
+        if (username) {
+          await linkProfile(username, profile.id);
+        }
+        navigate("/documents");
+      }
     } catch (e) {
-      alert("Failed to create profile: " + e.message);
+      alert("Failed to save profile: " + e.message);
     }
     setLoading(false);
   };
 
+  if (initialLoading) return null;
+
   return (
     <div className="setup-container">
       <div className="setup-card">
+        {isEditing && (
+          <button className="back-btn" onClick={() => navigate(-1)} style={{ marginBottom: "1rem" }}>
+            <ArrowLeft size={16} /> Back
+          </button>
+        )}
         <div className="setup-header">
           <Shield size={32} />
-          <h1>Unit Profile Setup</h1>
-          <p>Configure your identity so the assistant speaks your language.</p>
+          <h1>{isEditing ? "Edit Profile" : "Unit Profile Setup"}</h1>
+          <p>{isEditing ? "Update your identity and preferences." : "Configure your identity so the assistant speaks your language."}</p>
         </div>
 
         {step === 0 && (
@@ -158,7 +207,7 @@ export default function ProfileSetup() {
             <div className="step-nav">
               <button className="back-btn" onClick={() => setStep(1)}>Back</button>
               <button className="next-btn" disabled={loading} onClick={handleSubmit}>
-                {loading ? "Creating Profile..." : "Create Profile & Continue"}
+                {loading ? "Saving..." : isEditing ? "Save Changes" : "Create Profile & Continue"}
               </button>
             </div>
           </div>

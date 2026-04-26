@@ -212,24 +212,39 @@ def list_documents(profile_id: str) -> list[dict]:
     if col.count() == 0:
         return []
 
-    results = col.get(
-        where={"$or": [
-            {"profile_id": profile_id},
-            {"doc_type": "regulation"},
-        ]},
-    )
-
-    # Deduplicate by doc_hash
     seen = {}
-    for meta in results["metadatas"]:
-        dh = meta["doc_hash"]
-        if dh not in seen:
-            seen[dh] = {
-                "filename": meta["filename"],
-                "doc_hash": dh,
-                "doc_type": meta["doc_type"],
-                "profile_id": meta["profile_id"],
-            }
+
+    # Query user's own documents
+    try:
+        user_results = col.get(where={"profile_id": profile_id})
+        if user_results and user_results.get("metadatas"):
+            for meta in user_results["metadatas"]:
+                dh = meta["doc_hash"]
+                if dh not in seen:
+                    seen[dh] = {
+                        "filename": meta["filename"],
+                        "doc_hash": dh,
+                        "doc_type": meta["doc_type"],
+                        "profile_id": meta["profile_id"],
+                    }
+    except Exception as e:
+        print(f"[LIST] Error querying user docs: {e}")
+
+    # Query shared regulation documents
+    try:
+        reg_results = col.get(where={"doc_type": "regulation"})
+        if reg_results and reg_results.get("metadatas"):
+            for meta in reg_results["metadatas"]:
+                dh = meta["doc_hash"]
+                if dh not in seen:
+                    seen[dh] = {
+                        "filename": meta["filename"],
+                        "doc_hash": dh,
+                        "doc_type": meta["doc_type"],
+                        "profile_id": meta["profile_id"],
+                    }
+    except Exception as e:
+        print(f"[LIST] Error querying regulation docs: {e}")
 
     return list(seen.values())
 

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { sendChat, getProfile } from "../api";
 import ReactMarkdown from "react-markdown";
-import { Send, User, Bot, FileText, Settings, BookOpen, Loader } from "lucide-react";
+import { Send, User, Bot, FileText, Settings, BookOpen, Loader, LogOut } from "lucide-react";
 
 export default function Chat() {
   const navigate = useNavigate();
@@ -15,8 +15,12 @@ export default function Chat() {
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
-    if (!profileId) {
+    if (!localStorage.getItem("username")) {
       navigate("/");
+      return;
+    }
+    if (!profileId) {
+      navigate("/setup");
       return;
     }
     getProfile(profileId).then((p) => {
@@ -95,8 +99,15 @@ export default function Chat() {
           <button onClick={() => navigate("/documents")}>
             <BookOpen size={16} /> Knowledge Base
           </button>
-          <button onClick={() => navigate("/")}>
+          <button onClick={() => navigate("/setup")}>
             <Settings size={16} /> Edit Profile
+          </button>
+          <button onClick={() => {
+            localStorage.removeItem("username");
+            localStorage.removeItem("profileId");
+            navigate("/");
+          }}>
+            <LogOut size={16} /> Log Out
           </button>
         </nav>
       </aside>
