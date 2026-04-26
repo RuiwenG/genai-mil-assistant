@@ -56,6 +56,7 @@ def ingest_pdf(file_path: str, profile_id: str, doc_type: str = "unit") -> dict:
     Returns:
         dict with document metadata and chunk count.
     """
+    print(f"[INGEST] Starting PDF ingestion: {file_path}")
     col = get_collection()
 
     # Extract text from PDF using pdfplumber (layout-aware, handles multi-column ARs)
@@ -63,18 +64,25 @@ def ingest_pdf(file_path: str, profile_id: str, doc_type: str = "unit") -> dict:
     total_page_count = 0
     with pdfplumber.open(file_path) as pdf:
         total_page_count = len(pdf.pages)
+        print(f"[INGEST] PDF has {total_page_count} pages")
         for i, page in enumerate(pdf.pages):
             text = page.extract_text(layout=True) or ""
             if text.strip():
                 pages.append({"page_num": i + 1, "text": text})
+            if (i + 1) % 10 == 0 or i == total_page_count - 1:
+                print(f"[INGEST] Extracted text from page {i + 1}/{total_page_count}")
 
     if not pages:
+        print("[INGEST] ERROR: No text extracted from PDF")
         return {"error": "No text could be extracted. This may be a scanned PDF — text-based PDFs from armypubs.army.mil work best."}
 
     # Warn if extracted text is suspiciously sparse (likely scanned)
     total_chars = sum(len(p["text"]) for p in pages)
     chars_per_page = total_chars / total_page_count if total_page_count else 0
     scanned_warning = chars_per_page < 100
+    print(f"[INGEST] Extracted {total_chars} chars from {len(pages)} pages ({chars_per_page:.0f} chars/page)")
+    if scanned_warning:
+        print("[INGEST] WARNING: Low text density — PDF may be scanned")
 
     full_text = "\n".join(p["text"] for p in pages)
     doc_hash = hashlib.md5(full_text.encode()).hexdigest()[:12]
@@ -83,19 +91,24 @@ def ingest_pdf(file_path: str, profile_id: str, doc_type: str = "unit") -> dict:
     # Check if already ingested
     existing = col.get(where={"doc_hash": doc_hash})
     if existing and existing["ids"]:
+        print(f"[INGEST] Already ingested: {filename} ({len(existing['ids'])} chunks)")
         return {
             "filename": filename,
             "status": "already_ingested",
             "chunks": len(existing["ids"]),
         }
 
-    # Chunk the text
-    chunks = chunk_text(full_text, CHUNK_SIZE, CHUNK_OVERLAP)
+    # Chunk the text and filter out empty chunks
+    chunks = [c for c in chunk_text(full_text, CHUNK_SIZE, CHUNK_OVERLAP) if c["text"].strip()]
+    print(f"[INGEST] Split into {len(chunks)} chunks (empty chunks removed)")
 
     # Embed all chunks
+    print(f"[INGEST] Embedding {len(chunks)} chunks via OpenAI...")
     embeddings = embed_texts([c["text"] for c in chunks])
+    print(f"[INGEST] Embedding complete")
 
     # Store in ChromaDB
+    print(f"[INGEST] Storing in ChromaDB...")
     ids = [f"{doc_hash}_{i}" for i in range(len(chunks))]
     metadatas = [
         {
@@ -115,6 +128,7 @@ def ingest_pdf(file_path: str, profile_id: str, doc_type: str = "unit") -> dict:
         documents=[c["text"] for c in chunks],
         metadatas=metadatas,
     )
+    print(f"[INGEST] Done! Stored {len(chunks)} chunks for {filename} (hash: {doc_hash})")
 
     result = {
         "filename": filename,
@@ -137,7 +151,7 @@ def ingest_text(text: str, filename: str, profile_id: str, doc_type: str = "unit
     if existing and existing["ids"]:
         return {"filename": filename, "status": "already_ingested", "chunks": len(existing["ids"])}
 
-    chunks = chunk_text(text, CHUNK_SIZE, CHUNK_OVERLAP)
+    chunks = [c for c in chunk_text(text, CHUNK_SIZE, CHUNK_OVERLAP) if c["text"].strip()]
     embeddings = embed_texts([c["text"] for c in chunks])
 
     ids = [f"{doc_hash}_{i}" for i in range(len(chunks))]
@@ -257,14 +271,20 @@ def chunk_text(text: str, chunk_size: int = 1000, overlap: int = 200) -> list[di
     return chunks
 
 
-def embed_texts(texts: list[str]) -> list[list[float]]:
-    """Embed a list of texts using OpenAI embedding API."""
+def embed_texts(texts: list[str], batch_size: int = 100) -> list[list[float]]:
+    """Embed a list of texts using OpenAI embedding API, in batches."""
     global client_openai
     if client_openai is None:
         init_documents()
 
-    response = client_openai.embeddings.create(
-        model="text-embedding-3-small",
-        input=texts,
-    )
-    return [item.embedding for item in response.data]
+    all_embeddings = []
+    for i in range(0, len(texts), batch_size):
+        batch = texts[i : i + batch_size]
+        print(f"[INGEST] Embedding batch {i // batch_size + 1}/{(len(texts) - 1) // batch_size + 1} ({len(batch)} chunks)")
+        response = client_openai.embeddings.create(
+            model="text-embedding-3-small",
+            input=batch,
+        )
+        all_embeddings.extend([item.embedding for item in response.data])
+
+    return all_embeddings

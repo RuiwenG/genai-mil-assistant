@@ -26,7 +26,7 @@ The result: responses grounded in the user's specific context, with proper doctr
 - **Backend:** FastAPI (Python)
 - **Vector Store:** ChromaDB (persistent)
 - **Embeddings:** OpenAI text-embedding-3-small
-- **LLM:** OpenAI GPT-
+- **LLM:** Groq API: openai/gpt-oss-120b
 - **Storage:** Local filesystem + ChromaDB persistence
 
 ## How to Run

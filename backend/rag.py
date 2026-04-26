@@ -8,19 +8,18 @@ Combines:
 
 import os
 
-# from openai import OpenAI
 from groq import Groq
 from prompts import build_full_system_prompt
 from documents import query_documents
 
-client_openai = None
+client_groq = None
 
 
 def get_client():
-    global client_openai
-    if client_openai is None:
-        client_openai = Groq(api_key=os.getenv("GROQ_API_KEY"))
-    return client_openai
+    global client_groq
+    if client_groq is None:
+        client_groq = Groq(api_key=os.getenv("GROQ_API_KEY"))
+    return client_groq
 
 
 def run_query(
@@ -37,10 +36,14 @@ def run_query(
     Returns:
         dict with "answer", "sources", and "model" fields.
     """
+    print(f"[RAG] Query received: '{query[:80]}...' " if len(query) > 80 else f"[RAG] Query received: '{query}'")
     client = get_client()
+    print(f"[RAG] Groq client ready")
 
     # Step 1: Retrieve relevant chunks
+    print(f"[RAG] Searching ChromaDB for relevant chunks...")
     chunks = query_documents(query, profile_id, n_results=6)
+    print(f"[RAG] Retrieved {len(chunks)} chunks")
 
     # Step 2: Build context from retrieved chunks
     context_parts = []
@@ -89,18 +92,20 @@ User's question: {query}"""
     messages.append({"role": "user", "content": user_message})
 
     # Step 5: Generate
+    print(f"[RAG] Sending to Groq (openai/gpt-oss-120b) with {len(messages)} messages...")
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="openai/gpt-oss-120b",
         messages=messages,
         temperature=0.2,  # Low temperature for factual accuracy
         max_tokens=1500,
     )
 
     answer = response.choices[0].message.content
+    print(f"[RAG] Response received ({len(answer)} chars)")
 
     return {
         "answer": answer,
         "sources": sources,
-        "model": "gpt-4o",
+        "model": "openai/gpt-oss-120b",
         "chunks_retrieved": len(chunks),
     }

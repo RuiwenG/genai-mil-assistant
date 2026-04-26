@@ -127,6 +127,8 @@ async def upload_document(
             text = save_path.read_text(encoding="utf-8", errors="ignore")
             result = doc_mod.ingest_text(text, file.filename, profile_id, doc_type)
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Ingestion failed: {str(e)}")
 
     return result
@@ -169,6 +171,8 @@ def chat(req: ChatRequest):
             chat_history=req.chat_history if req.chat_history else None,
         )
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Chat failed: {str(e)}")
 
     return result
